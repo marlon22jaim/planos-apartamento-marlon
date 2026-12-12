@@ -150,7 +150,7 @@ button:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
       <button type="button" id="t-calida" aria-pressed="true">Cálida <small>3000 K</small></button>
       <button type="button" id="t-neutra" aria-pressed="false">Neutra <small>4000 K</small></button>
     </div>
-    <button type="button" id="b-etiquetas" class="boton panel" aria-pressed="true"><span class="luzito"></span>Etiquetas</button>
+    <button type="button" id="b-etiquetas" class="boton panel" aria-pressed="false"><span class="luzito"></span>Etiquetas</button>
     <button type="button" id="b-plano" class="boton panel" aria-pressed="true" aria-controls="plano">
       <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h12v12H2zM2 8h6M8 2v9M8 11h6"/></svg><span class="txt">Plano</span>
     </button>
@@ -190,10 +190,10 @@ const $ = (id) => document.getElementById(id);
 const RAD = Math.PI / 180;
 
 // ---------- estado ----------
-const est = { i: 0, tono: "calida", plano: window.innerWidth > 720, etiquetas: true, cats: { toma: true, interruptor: true, luz: true, aire: true, medida: true }, yaw: 45, pitch: 0, fov: 72 };
+const est = { i: 0, tono: "calida", plano: window.innerWidth > 720, etiquetas: false, cats: { toma: true, interruptor: true, luz: true, aire: true, medida: true }, yaw: 45, pitch: 0, fov: 72 };
 try {
   const g = JSON.parse(localStorage.getItem("recorrido360r5") || "null");
-  if (g) { if (g.tono === "neutra") est.tono = "neutra"; if (g.etiquetas === false) est.etiquetas = false; if (typeof g.plano === "boolean") est.plano = g.plano; if (g.cats) for (const k in est.cats) if (g.cats[k] === false) est.cats[k] = false; }
+  if (g) { if (g.tono === "neutra") est.tono = "neutra"; if (typeof g.plano === "boolean") est.plano = g.plano; if (g.cats) for (const k in est.cats) if (g.cats[k] === false) est.cats[k] = false; }
 } catch (e) {}
 function guardar() { try { localStorage.setItem("recorrido360r5", JSON.stringify({ tono: est.tono, etiquetas: est.etiquetas, plano: est.plano, cats: est.cats })); } catch (e) {} }
 
