@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recorrido 360 remodelación 5</title>
+<meta name="claude:search" content="Recorrido virtual en 360 grados de un apartamento remodelado, de noche, con trece puntos de vista entre sala, comedor, cocina, pasillo, oficina, baño y alcoba. Se arrastra para mirar alrededor, se salta de un punto a otro y se cambia entre luz cálida y luz neutra. Lleva etiquetas de tomas, interruptores, luces, aires y medidas, y un plano pequeño para ubicarse. Tour virtual tipo Street View de interiores.">
+<link href="fonts/fonts.css" rel="stylesheet">
+<style>
+:root {
+  /* Un solo mundo visual: visor oscuro, paneles ahumados sobre la foto, ámbar para moverse. */
+  --fondo: #14110f;
+  --panel: rgba(22, 19, 16, .74);
+  --panel-fuerte: rgba(22, 19, 16, .9);
+  --linea: rgba(255, 240, 220, .17);
+  --tinta: #f7f0e7;
+  --tinta-2: #cdbfae;
+  --ambar: #f2b55e;
+  --toma: #74baff;
+  --interruptor: #ff9a57;
+  --luz: #ffe27a;
+  --aire: #7de6d2;
+  --medida: #ffffff;
+  --ui: "Figtree", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--fondo); color: var(--tinta); font-family: var(--ui); font-size: 15px; line-height: 1.35; overflow: hidden; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; }
+#visor { position: fixed; inset: 0; }
+#lienzo { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: grab; outline: none; }
+#lienzo.arrastrando { cursor: grabbing; }
+#marcas { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+
+/* --- marcas sobre la foto --- */
+.marca { position: absolute; left: 0; top: 0; pointer-events: auto; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; will-change: transform; }
+.marca:focus-visible { outline: 2px solid var(--tinta); outline-offset: 3px; border-radius: 999px; }
+.ir { width: 56px; height: 56px; margin: -28px 0 0 -28px; display: grid; place-items: center; }
+.ir i { width: 100%; height: 100%; border-radius: 50%; border: 2px solid var(--ambar); background: rgba(20, 17, 15, .45); display: grid; place-items: center; transition: background .15s, transform .15s; box-shadow: 0 2px 14px rgba(0, 0, 0, .45); }
+.ir i::after { content: ""; width: 34%; height: 34%; border-radius: 50%; background: var(--ambar); }
+.ir:hover i, .ir:focus-visible i { background: rgba(242, 181, 94, .38); transform: scale(1.08); }
+.ir span { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); margin-top: 6px; white-space: nowrap; font-size: 13px; font-weight: 600; padding: 3px 9px; border-radius: 999px; background: var(--panel-fuerte); border: 1px solid var(--linea); }
+.eti { width: 30px; height: 30px; margin: -15px 0 0 -15px; display: grid; place-items: center; }
+.eti i { width: 13px; height: 13px; border-radius: 50%; background: var(--c); border: 2px solid rgba(20, 17, 15, .85); box-shadow: 0 0 0 1.5px var(--c), 0 1px 6px rgba(0, 0, 0, .6); transition: transform .12s; }
+.eti.oculta i { background: rgba(20, 17, 15, .55); border: 2px dashed var(--c); box-shadow: 0 1px 6px rgba(0, 0, 0, .6); }
+.eti:hover i, .eti.activa i { transform: scale(1.35); }
+.eti span { position: absolute; left: 100%; top: 50%; transform: translateY(-50%); margin-left: 2px; white-space: nowrap; font-size: 12.5px; font-weight: 600; padding: 2px 8px; border-radius: 6px; background: var(--panel-fuerte); border: 1px solid var(--linea); opacity: 0; transition: opacity .15s; pointer-events: none; font-variant-numeric: tabular-nums; }
+.eti.cerca span, .eti:hover span, .eti:focus-visible span, .eti.activa span { opacity: 1; }
+.eti.izq span { left: auto; right: 100%; margin: 0 2px 0 0; }
+.c-toma { --c: var(--toma); } .c-interruptor { --c: var(--interruptor); } .c-luz { --c: var(--luz); } .c-aire { --c: var(--aire); } .c-medida { --c: var(--medida); }
+
+/* --- paneles --- */
+.panel { background: var(--panel); border: 1px solid var(--linea); border-radius: 12px; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+#cabecera { position: absolute; left: 16px; top: 16px; padding: 10px 14px 11px; max-width: min(360px, calc(100vw - 32px)); }
+#cabecera small { display: block; font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--tinta-2); font-weight: 600; }
+#cabecera h1 { margin: 2px 0 0; font-size: 21px; line-height: 1.15; font-weight: 700; text-wrap: balance; }
+#cabecera p { margin: 3px 0 0; font-size: 13.5px; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+#controles { position: absolute; right: 16px; top: 16px; display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; max-width: calc(100vw - 32px); }
+.seg { display: flex; padding: 3px; gap: 2px; }
+.seg button { border: 0; background: transparent; padding: 7px 12px; border-radius: 9px; cursor: pointer; font-weight: 600; font-size: 14px; color: var(--tinta-2); white-space: nowrap; }
+.seg button small { font-weight: 500; opacity: .8; font-variant-numeric: tabular-nums; }
+.seg button[aria-pressed="true"] { background: var(--tinta); color: #1b1714; }
+.boton { color: var(--tinta); display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; cursor: pointer; font-weight: 600; font-size: 14px; white-space: nowrap; }
+.boton:hover { background: rgba(60, 52, 44, .82); }
+.seg button:hover:not([aria-pressed="true"]) { background: rgba(255, 240, 220, .12); }
+.boton[aria-pressed="true"] .luzito { background: var(--ambar); box-shadow: 0 0 0 3px rgba(242, 181, 94, .25); }
+#b-plano[aria-pressed="true"] svg { color: var(--ambar); }
+.luzito { width: 9px; height: 9px; border-radius: 50%; background: rgba(255, 240, 220, .3); }
+button:focus-visible { outline: 2px solid var(--tinta); outline-offset: 2px; }
+#filtros { position: absolute; right: 16px; top: 66px; display: flex; flex-direction: column; gap: 2px; padding: 6px; }
+#filtros[hidden] { display: none; }
+#filtros button { display: flex; align-items: center; gap: 8px; border: 0; background: transparent; padding: 5px 9px; border-radius: 8px; cursor: pointer; font-size: 13.5px; font-weight: 500; text-align: left; }
+#filtros button:hover { background: rgba(255, 240, 220, .12); }
+#filtros button i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); flex: none; }
+#filtros button b { margin-left: auto; padding-left: 12px; font-weight: 600; color: var(--tinta-2); font-variant-numeric: tabular-nums; }
+#filtros button[aria-pressed="false"] { color: var(--tinta-2); }
+#filtros button[aria-pressed="false"] i { background: transparent; box-shadow: inset 0 0 0 1.5px var(--c); }
+#filtros button[aria-pressed="false"] span { text-decoration: line-through; }
+
+#plano { position: absolute; left: 16px; bottom: 16px; padding: 8px; width: 268px; }
+#plano[hidden] { display: none; }
+#plano svg { display: block; width: 100%; height: auto; }
+#plano .muro { fill: #f1e7da; }
+#plano .antepecho { fill: #8fb8d8; }
+#plano .mueble { fill: rgba(255, 240, 220, .13); }
+#plano .piso { fill: rgba(255, 240, 220, .07); }
+#plano .pto { fill: #14110f; stroke: var(--ambar); stroke-width: .045; cursor: pointer; }
+#plano .pto:hover { fill: var(--ambar); }
+#plano .pto.aqui { fill: var(--ambar); stroke: #14110f; }
+#plano .cono { fill: rgba(242, 181, 94, .38); }
+#plano .zona { fill: transparent; cursor: pointer; }
+#plano .norte { fill: var(--tinta-2); font-size: .3px; font-weight: 700; font-family: var(--ui); }
+
+#pie { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 2px; padding: 4px; }
+#pie button { border: 0; background: transparent; width: 40px; height: 38px; border-radius: 9px; cursor: pointer; font-size: 20px; line-height: 1; }
+#pie button:hover { background: rgba(255, 240, 220, .12); }
+#pie output { padding: 0 10px; font-size: 14px; font-weight: 600; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 86px; text-align: center; }
+
+#ficha { position: absolute; right: 16px; bottom: 16px; width: min(340px, calc(100vw - 32px)); padding: 13px 15px 14px; background: var(--panel-fuerte); }
+#ficha[hidden] { display: none; }
+#ficha h2 { margin: 0 28px 0 0; font-size: 16.5px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
+#ficha h2 i { width: 11px; height: 11px; border-radius: 50%; background: var(--c); flex: none; }
+#ficha h2 em { font-style: normal; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: var(--ambar); color: #1b1714; }
+#ficha p { margin: 7px 0 0; font-size: 14px; color: var(--tinta); max-width: 60ch; }
+#ficha p.nota { color: var(--tinta-2); }
+#ficha .cerrar { position: absolute; right: 8px; top: 8px; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; cursor: pointer; font-size: 18px; line-height: 1; }
+#ficha .cerrar:hover { background: rgba(255, 240, 220, .12); }
+
+#aviso { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); padding: 10px 16px; font-weight: 600; font-size: 14px; pointer-events: none; transition: opacity .3s; text-align: center; max-width: calc(100vw - 48px); }
+#aviso[hidden] { display: none; }
+#pista { position: absolute; left: 50%; bottom: 76px; transform: translateX(-50%); padding: 7px 14px; font-size: 13.5px; font-weight: 500; pointer-events: none; transition: opacity .5s; text-align: center; width: max-content; max-width: calc(100vw - 32px); }
+#pista.fuera { opacity: 0; }
+
+@media (max-width: 720px) {
+  #cabecera { left: 12px; top: 12px; padding: 8px 12px 9px; max-width: calc(100vw - 24px); }
+  #cabecera h1 { font-size: 18px; }
+  #controles { left: 12px; right: 12px; top: auto; bottom: 64px; justify-content: space-between; flex-wrap: nowrap; }
+  #filtros { left: 12px; right: 12px; top: auto; bottom: 116px; flex-direction: row; overflow-x: auto; gap: 2px; padding: 4px; scrollbar-width: none; }
+  #filtros button { flex: none; padding: 5px 8px; font-size: 13px; }
+  #filtros button b { padding-left: 2px; margin-left: 0; }
+  #plano { left: 12px; bottom: 116px; width: 200px; padding: 6px; z-index: 2; }
+  #plano.con-filtros { bottom: 164px; }
+  #pie { bottom: 12px; }
+  #ficha { right: 12px; left: 12px; bottom: 12px; width: auto; z-index: 3; }
+  #pista { bottom: auto; top: 96px; }
+  .seg button { padding: 7px 10px; }
+  .seg button small { display: none; }
+  .boton { padding: 9px 11px; }
+  .boton .txt { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; }
+}
+</style>
+</head>
+<body>
+<div id="visor">
+  <canvas id="lienzo" tabindex="0" aria-label="Vista en 360 grados. Arrastra o usa las flechas del teclado para mirar alrededor."></canvas>
+  <div id="marcas"></div>
+
+  <header id="cabecera" class="panel">
+    <small>Remodelación 5 · de noche</small>
+    <h1 id="lugar">Recorrido 360</h1>
+    <p id="ambiente"></p>
+  </header>
+
+  <div id="controles">
+    <div class="seg panel" role="group" aria-label="Tono de la luz">
+      <button type="button" id="t-calida" aria-pressed="true">Cálida <small>3000 K</small></button>
+      <button type="button" id="t-neutra" aria-pressed="false">Neutra <small>4000 K</small></button>
+    </div>
+    <button type="button" id="b-etiquetas" class="boton panel" aria-pressed="true"><span class="luzito"></span>Etiquetas</button>
+    <button type="button" id="b-plano" class="boton panel" aria-pressed="true" aria-controls="plano">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="M2 2h12v12H2zM2 8h6M8 2v9M8 11h6"/></svg><span class="txt">Plano</span>
+    </button>
+    <button type="button" id="b-pantalla" class="boton panel" aria-label="Pantalla completa" title="Pantalla completa">
+      <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 6V2h4M10 2h4v4M14 10v4h-4M6 14H2v-4"/></svg>
+    </button>
+  </div>
+
+  <div id="filtros" class="panel" role="group" aria-label="Qué etiquetas se ven"></div>
+
+  <nav id="plano" class="panel" aria-label="Plano del apartamento"></nav>
+
+  <div id="pie" class="panel">
+    <button type="button" id="b-ant" aria-label="Punto anterior">‹</button>
+    <output id="cuenta"></output>
+    <button type="button" id="b-sig" aria-label="Punto siguiente">›</button>
+  </div>
+
+  <aside id="ficha" class="panel" hidden>
+    <button type="button" class="cerrar" aria-label="Cerrar">×</button>
+    <h2 id="f-tit"></h2>
+    <p id="f-txt"></p>
+    <p id="f-nota" class="nota"></p>
+  </aside>
+
+  <div id="pista" class="panel">Arrastra para mirar alrededor · toca un círculo ámbar para moverte</div>
+  <div id="aviso" class="panel" hidden></div>
+</div>
+
+<script>
+"use strict";
+const DATOS = {"altura":1.55,"puntos":[{"id":"01_entrada","corto":"Entrada","h":"entrada","ini":45,"inip":-6,"alt":1.55,"nombre":"Entrada","amb":"sala","x":0.9,"y":4.22,"etiquetas":[{"c":"toma","t":"Toma a 0.35 m","x":"Muro occidental. Centro de la tapa a 0.35 m del piso.","n":false,"y":331.48,"p":-39.7,"d":1.88,"o":true,"por":"la nevera"},{"c":"toma","t":"Toma a 0.35 m","x":"Existente: aquí se conecta la nevera (queda detrás de ella). Centro de la tapa a 0.35 m del piso.","n":false,"y":327.18,"p":-43.31,"d":1.75,"o":false,"por":""},{"c":"toma","t":"Citófono a 1.35 m","x":"Muro occidental. Centro de la tapa a 1.35 m del piso.","n":false,"y":336.93,"p":-6.48,"d":1.77,"o":true,"por":"la nevera"},{"c":"toma","t":"Toma a 0.30 m","x":"Machón blanco frente a la sala. Centro de la tapa a 0.30 m del piso.","n":false,"y":40.07,"p":-29.37,"d":2.55,"o":false,"por":""},{"c":"toma","t":"Toma a 1.10 m","x":"Sobre el mesón. Centro de la tapa a 1.10 m del piso.","n":false,"y":124.15,"p":-10.45,"d":2.48,"o":false,"por":""},{"c":"toma","t":"Toma a 1.15 m","x":"Lavadora. Centro de la tapa a 1.15 m del piso.","n":false,"y":115.29,"p":-7.11,"d":3.23,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Interruptor doble reubicado (paneles / colgante de la barra); el anterior estaba en el muro que se retira. Centro de la tapa a 1.15 m del piso.","n":true,"y":82.76,"p":-9.24,"d":2.49,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":67.13,"p":17.14,"d":2.61,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":115.64,"p":34.77,"d":1.35,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":103.5,"p":20.52,"d":2.2,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Bajo los muebles altos. Cinta LED COB cálida (1.74 m, ~487 lm).","n":true,"y":120.29,"p":1.71,"d":2.34,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante de la barra (E27, 800 lm).","n":true,"y":78.12,"p":24.68,"d":1.84,"o":false,"por":""},{"c":"toma","t":"Toma a 1.14 m","x":"Toma doble oculta tras el TV. Centro de la tapa a 1.14 m del piso.","n":true,"y":34.64,"p":-9.26,"d":2.55,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la barra de 4 spots GU10 (300 lm c/u, luz cálida fija).","n":true,"y":9.7,"p":17.97,"d":2.5,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":40.82,"p":33.51,"d":1.39,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":79.29,"p":63.94,"d":0.86,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Cenefa sobre el sofá. Cinta LED COB cálida indirecta (2.30 m, ~644 lm).","n":true,"y":343.59,"p":15.51,"d":2.62,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo detrás del TV. Cinta LED COB cálida indirecta (1.60 m, ~448 lm).","n":true,"y":35.18,"p":-14.29,"d":2.61,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Zócalo de la cocina. Cinta LED COB cálida indirecta (2.38 m, ~666 lm).","n":true,"y":119.34,"p":-36.91,"d":2.42,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Bajo la barra. Cinta LED COB cálida indirecta (1.18 m, ~330 lm).","n":true,"y":73.2,"p":-17.71,"d":1.8,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo del espejo. Cinta LED COB cálida indirecta (1.36 m, ~381 lm).","n":true,"y":56.87,"p":3.57,"d":2.57,"o":false,"por":""},{"c":"medida","t":"Sofá 2.00 × 0.90","x":"Sofá de 3 puestos, 2.00 m de largo por 0.90 m de fondo.","n":false,"y":353.18,"p":-17.65,"d":2.47,"o":false,"por":""},{"c":"medida","t":"TV de 43″","x":"Sobre el machón, con el centro a 1.14 m del piso.","n":false,"y":32.13,"p":-9.52,"d":2.48,"o":false,"por":""},{"c":"medida","t":"1.05 m sofá a TV","x":"Espacio libre entre el frente del sofá y el TV. La mesa de centro va en medio.","n":false,"y":24.73,"p":-42.25,"d":2.26,"o":false,"por":""},{"c":"medida","t":"Nevera 334 L","x":"LG de 334 L, sola, sin mueble. Ocupa 0.71 × 0.60 m en planta.","n":false,"y":340.35,"p":-21.42,"d":0.96,"o":false,"por":""},{"c":"medida","t":"Barra 1.30 × 0.35","x":"A 1.05 m de altura, con 2 butacos.","n":false,"y":78.12,"p":-15.67,"d":1.74,"o":false,"por":""},{"c":"medida","t":"0.98 m barra a mesón","x":"Espacio libre entre la barra y el mesón de la cocina.","n":false,"y":106.96,"p":-41.56,"d":2.29,"o":false,"por":""},{"c":"medida","t":"Lavaplatos 53 × 43","x":"Poceta de acero en el mesón.","n":false,"y":120.96,"p":-15.63,"d":2.3,"o":false,"por":""},{"c":"medida","t":"Espejo Ø 0.60","x":"Redondo, con halo LED. Centro a 1.50 m del piso.","n":false,"y":57.31,"p":-1.12,"d":2.56,"o":false,"por":""}],"enlaces":[{"a":"06_cocina","y":107.21,"d":1.62},{"a":"05_pasillo_espejo","y":63.55,"d":2.18},{"a":"02_sala","y":18.68,"d":2.19},{"a":"03_ventanal","y":6.39,"d":3.59}]},{"id":"02_sala","corto":"Sala","h":"sala","ini":320,"inip":-6,"alt":1.55,"nombre":"Sala","amb":"sala","x":1.6,"y":2.15,"etiquetas":[{"c":"toma","t":"Toma a 0.35 m","x":"Muro occidental. Centro de la tapa a 0.35 m del piso.","n":false,"y":240.08,"p":-36.81,"d":2.0,"o":true,"por":"el sofá"},{"c":"toma","t":"Toma a 0.35 m","x":"Existente: aquí se conecta la nevera (queda detrás de ella). Centro de la tapa a 0.35 m del piso.","n":false,"y":234.27,"p":-35.02,"d":2.09,"o":false,"por":""},{"c":"toma","t":"Citófono a 1.35 m","x":"Muro occidental. Centro de la tapa a 1.35 m del piso.","n":false,"y":252.06,"p":-7.79,"d":1.47,"o":false,"por":""},{"c":"toma","t":"Toma a 0.30 m","x":"Machón blanco frente a la sala. Centro de la tapa a 0.30 m del piso.","n":false,"y":116.88,"p":-56.79,"d":1.49,"o":true,"por":"la repisa del TV"},{"c":"toma","t":"Toma a 1.10 m","x":"Sobre el mesón. Centro de la tapa a 1.10 m del piso.","n":false,"y":159.01,"p":-6.96,"d":3.71,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":173.29,"p":16.69,"d":2.68,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":152.99,"p":15.06,"d":2.96,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":49.06,"p":16.53,"d":2.71,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante de la barra (E27, 800 lm).","n":true,"y":151.41,"p":21.4,"d":2.11,"o":false,"por":""},{"c":"toma","t":"Toma a 1.14 m","x":"Toma doble oculta tras el TV. Centro de la tapa a 1.14 m del piso.","n":true,"y":90.0,"p":-29.32,"d":0.84,"o":false,"por":""},{"c":"toma","t":"Toma a 0.35 m","x":"Toma para la lámpara de pie. Centro de la tapa a 0.35 m del piso.","n":true,"y":316.21,"p":-30.86,"d":2.34,"o":true,"por":"el sofá"},{"c":"luz","t":"Salida de techo","x":"Para la barra de 4 spots GU10 (300 lm c/u, luz cálida fija).","n":true,"y":311.99,"p":62.34,"d":0.87,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":315.32,"p":31.31,"d":1.48,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":14.34,"p":39.66,"d":1.21,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":177.11,"p":32.87,"d":1.42,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":189.37,"p":20.8,"d":2.17,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Cenefa sobre el sofá. Cinta LED COB cálida indirecta (2.30 m, ~644 lm).","n":true,"y":283.92,"p":25.69,"d":1.61,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo detrás del TV. Cinta LED COB cálida indirecta (1.60 m, ~448 lm).","n":true,"y":90.0,"p":-40.36,"d":1.0,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Bajo la barra. Cinta LED COB cálida indirecta (1.18 m, ~330 lm).","n":true,"y":149.17,"p":-16.61,"d":1.91,"o":false,"por":""},{"c":"medida","t":"Sofá 2.00 × 0.90","x":"Sofá de 3 puestos, 2.00 m de largo por 0.90 m de fondo.","n":false,"y":285.4,"p":-36.42,"d":1.26,"o":false,"por":""},{"c":"medida","t":"TV de 43″","x":"Sobre el machón, con el centro a 1.14 m del piso.","n":false,"y":90.0,"p":-34.35,"d":0.73,"o":false,"por":""},{"c":"medida","t":"1.05 m sofá a TV","x":"Espacio libre entre el frente del sofá y el TV. La mesa de centro va en medio.","n":false,"y":180.0,"p":-70.11,"d":1.62,"o":false,"por":""},{"c":"medida","t":"Nevera 334 L","x":"LG de 334 L, sola, sin mueble. Ocupa 0.71 × 0.60 m en planta.","n":false,"y":219.11,"p":-12.45,"d":1.62,"o":false,"por":""},{"c":"medida","t":"Barra 1.30 × 0.35","x":"A 1.05 m de altura, con 2 butacos.","n":false,"y":151.41,"p":-13.45,"d":2.02,"o":false,"por":""},{"c":"medida","t":"0.98 m barra a mesón","x":"Espacio libre entre la barra y el mesón de la cocina.","n":false,"y":159.91,"p":-29.05,"d":3.13,"o":false,"por":""},{"c":"medida","t":"Estufa 60 × 43","x":"Con campana de 60 cm encima.","n":false,"y":177.85,"p":-10.99,"d":3.25,"o":false,"por":""},{"c":"medida","t":"Gimnasio de las gatas","x":"40 × 40 cm de base y 1.12 m de alto, junto al ventanal.","n":false,"y":15.26,"p":-17.83,"d":1.8,"o":false,"por":""},{"c":"medida","t":"Repisa mirador","x":"0.90 m de largo, a 0.50 m del piso, bajo el ventanal.","n":false,"y":348.69,"p":-28.63,"d":2.15,"o":false,"por":""}],"enlaces":[{"a":"13_sofa","y":280.93,"d":0.9},{"a":"03_ventanal","y":348.69,"d":1.53},{"a":"05_pasillo_espejo","y":131.35,"d":1.67},{"a":"01_entrada","y":198.68,"d":2.19},{"a":"06_cocina","y":161.57,"d":2.69}]},{"id":"13_sofa","corto":"Sofá","h":"sofa","ini":92,"inip":-10,"alt":1.12,"nombre":"Sala, sentado en el sofá","amb":"sala","x":0.72,"y":1.98,"etiquetas":[{"c":"toma","t":"Toma a 0.35 m","x":"Muro occidental. Centro de la tapa a 0.35 m del piso.","n":false,"y":207.73,"p":-35.09,"d":1.34,"o":true,"por":"el sofá"},{"c":"toma","t":"Toma a 0.35 m","x":"Existente: aquí se conecta la nevera (queda detrás de ella). Centro de la tapa a 0.35 m del piso.","n":false,"y":203.55,"p":-31.1,"d":1.49,"o":true,"por":"el sofá"},{"c":"toma","t":"Citófono a 1.35 m","x":"Muro occidental. Centro de la tapa a 1.35 m del piso.","n":false,"y":219.44,"p":15.99,"d":0.84,"o":false,"por":""},{"c":"toma","t":"Toma a 0.30 m","x":"Machón blanco frente a la sala. Centro de la tapa a 0.30 m del piso.","n":false,"y":108.54,"p":-25.77,"d":1.89,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Muro sur del pasillo. Centro de la tapa a 1.15 m del piso.","n":false,"y":118.72,"p":0.5,"d":3.46,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":117.12,"p":23.3,"d":3.03,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":156.55,"p":22.03,"d":3.2,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante de la barra (E27, 800 lm).","n":true,"y":136.16,"p":24.55,"d":2.89,"o":false,"por":""},{"c":"toma","t":"Toma a 1.14 m","x":"Toma doble oculta tras el TV. Centro de la tapa a 1.14 m del piso.","n":true,"y":96.03,"p":0.71,"d":1.62,"o":false,"por":""},{"c":"toma","t":"Toma a 0.35 m","x":"Toma para la lámpara de pie. Centro de la tapa a 0.35 m del piso.","n":true,"y":338.28,"p":-29.2,"d":1.58,"o":true,"por":"el sofá"},{"c":"luz","t":"Salida de techo","x":"Para la barra de 4 spots GU10 (300 lm c/u, luz cálida fija).","n":true,"y":80.22,"p":63.87,"d":1.34,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":359.22,"p":58.68,"d":1.4,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":56.67,"p":42.09,"d":1.79,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":145.35,"p":35.97,"d":2.04,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":165.78,"p":28.19,"d":2.54,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante del comedor (E27, 800 lm).","n":true,"y":76.72,"p":22.07,"d":3.19,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Cenefa sobre el sofá. Cinta LED COB cálida indirecta (2.30 m, ~644 lm).","n":true,"y":288.68,"p":63.55,"d":1.26,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo detrás del TV. Cinta LED COB cálida indirecta (1.60 m, ~448 lm).","n":true,"y":95.92,"p":-7.43,"d":1.66,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Bajo la barra. Cinta LED COB cálida indirecta (1.18 m, ~330 lm).","n":true,"y":133.79,"p":-2.66,"d":2.52,"o":false,"por":""},{"c":"medida","t":"Sofá 2.00 × 0.90","x":"Sofá de 3 puestos, 2.00 m de largo por 0.90 m de fondo.","n":false,"y":315.0,"p":-66.16,"d":0.35,"o":false,"por":""},{"c":"medida","t":"TV de 43″","x":"Sobre el machón, con el centro a 1.14 m del piso.","n":false,"y":96.55,"p":0.77,"d":1.49,"o":false,"por":""},{"c":"medida","t":"1.05 m sofá a TV","x":"Espacio libre entre el frente del sofá y el TV. La mesa de centro va en medio.","n":false,"y":129.29,"p":-43.79,"d":1.58,"o":false,"por":""},{"c":"medida","t":"Nevera 334 L","x":"LG de 334 L, sola, sin mueble. Ocupa 0.71 × 0.60 m en planta.","n":false,"y":184.9,"p":3.26,"d":1.41,"o":false,"por":""},{"c":"medida","t":"Barra 1.30 × 0.35","x":"A 1.05 m de altura, con 2 butacos.","n":false,"y":136.16,"p":-0.87,"d":2.63,"o":false,"por":""},{"c":"medida","t":"Mesa Ø 0.80","x":"Mesa redonda del comedor con 4 sillas.","n":false,"y":76.72,"p":-6.55,"d":2.98,"o":false,"por":""},{"c":"medida","t":"Gimnasio de las gatas","x":"40 × 40 cm de base y 1.12 m de alto, junto al ventanal.","n":false,"y":41.94,"p":-3.45,"d":1.99,"o":false,"por":""},{"c":"medida","t":"Repisa mirador","x":"0.90 m de largo, a 0.50 m del piso, bajo el ventanal.","n":false,"y":16.89,"p":-18.87,"d":1.86,"o":false,"por":""}],"enlaces":[{"a":"02_sala","y":100.93,"d":0.9}]},{"id":"03_ventanal","corto":"Ventanal","h":"ventanal","ini":160,"inip":-6,"alt":1.55,"nombre":"Ventanal y rincón de las gatas","amb":"sala","x":1.3,"y":0.65,"etiquetas":[{"c":"toma","t":"Toma a 0.35 m","x":"Muro occidental. Centro de la tapa a 0.35 m del piso.","n":false,"y":205.36,"p":-25.24,"d":2.81,"o":true,"por":"el sofá"},{"c":"toma","t":"Toma a 0.35 m","x":"Existente: aquí se conecta la nevera (queda detrás de ella). Centro de la tapa a 0.35 m del piso.","n":false,"y":203.56,"p":-23.75,"d":2.98,"o":true,"por":"el sofá"},{"c":"toma","t":"Citófono a 1.35 m","x":"Muro occidental. Centro de la tapa a 1.35 m del piso.","n":false,"y":209.2,"p":-5.12,"d":2.24,"o":false,"por":""},{"c":"toma","t":"Toma a 0.30 m","x":"Machón blanco frente a la sala. Centro de la tapa a 0.30 m del piso.","n":false,"y":151.15,"p":-30.35,"d":2.47,"o":true,"por":"la repisa del TV"},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Se cambia por interruptor doble (paneles / colgante del comedor). Centro de la tapa a 1.15 m del piso.","n":true,"y":103.91,"p":-6.85,"d":3.35,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":123.57,"p":15.85,"d":2.82,"o":false,"por":""},{"c":"toma","t":"Toma a 1.14 m","x":"Toma doble oculta tras el TV. Centro de la tapa a 1.14 m del piso.","n":true,"y":145.52,"p":-12.7,"d":1.87,"o":false,"por":""},{"c":"toma","t":"Toma a 0.35 m","x":"Toma para la lámpara de pie. Centro de la tapa a 0.35 m del piso.","n":true,"y":267.37,"p":-47.72,"d":1.62,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la barra de 4 spots GU10 (300 lm c/u, luz cálida fija).","n":true,"y":180.0,"p":32.05,"d":1.45,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":224.52,"p":42.46,"d":1.14,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":138.54,"p":43.89,"d":1.11,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":172.38,"p":15.84,"d":2.82,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante del comedor (E27, 800 lm).","n":true,"y":105.78,"p":17.86,"d":2.51,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Cenefa sobre el sofá. Cinta LED COB cálida indirecta (2.30 m, ~644 lm).","n":true,"y":224.05,"p":23.63,"d":1.75,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo detrás del TV. Cinta LED COB cálida indirecta (1.60 m, ~448 lm).","n":true,"y":144.78,"p":-19.36,"d":1.95,"o":false,"por":""},{"c":"medida","t":"Sofá 2.00 × 0.90","x":"Sofá de 3 puestos, 2.00 m de largo por 0.90 m de fondo.","n":false,"y":208.94,"p":-28.09,"d":1.59,"o":false,"por":""},{"c":"medida","t":"TV de 43″","x":"Sobre el machón, con el centro a 1.14 m del piso.","n":false,"y":149.04,"p":-13.19,"d":1.8,"o":false,"por":""},{"c":"medida","t":"1.05 m sofá a TV","x":"Espacio libre entre el frente del sofá y el TV. La mesa de centro va en medio.","n":false,"y":171.67,"p":-36.27,"d":2.57,"o":false,"por":""},{"c":"medida","t":"Nevera 334 L","x":"LG de 334 L, sola, sin mueble. Ocupa 0.71 × 0.60 m en planta.","n":false,"y":194.38,"p":-7.08,"d":2.84,"o":false,"por":""},{"c":"medida","t":"Mesa Ø 0.80","x":"Mesa redonda del comedor con 4 sillas.","n":false,"y":105.78,"p":-17.86,"d":2.51,"o":false,"por":""},{"c":"medida","t":"Gimnasio de las gatas","x":"40 × 40 cm de base y 1.12 m de alto, junto al ventanal.","n":false,"y":78.69,"p":-35.72,"d":0.94,"o":false,"por":""},{"c":"medida","t":"Repisa mirador","x":"0.90 m de largo, a 0.50 m del piso, bajo el ventanal.","n":false,"y":348.69,"p":-70.89,"d":1.09,"o":false,"por":""}],"enlaces":[{"a":"02_sala","y":168.69,"d":1.53},{"a":"04_comedor","y":125.42,"d":2.76},{"a":"01_entrada","y":186.39,"d":3.59}]},{"id":"04_comedor","corto":"Comedor","h":"comedor","ini":10,"inip":-22,"alt":1.55,"nombre":"Comedor","amb":"comedor","x":3.55,"y":2.25,"etiquetas":[{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Se cambia por interruptor doble (paneles / colgante del comedor). Centro de la tapa a 1.15 m del piso.","n":true,"y":50.77,"p":-17.55,"d":1.33,"o":false,"por":""},{"c":"toma","t":"Toma a 0.35 m","x":"Muro oriental. Centro de la tapa a 0.35 m del piso.","n":false,"y":50.77,"p":-43.49,"d":1.74,"o":true,"por":"la mesa y las sillas"},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":125.54,"p":24.11,"d":1.88,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":0.32,"p":23.16,"d":1.96,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":5.71,"p":82.56,"d":0.78,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante del comedor (E27, 800 lm).","n":true,"y":3.01,"p":38.99,"d":1.22,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo del espejo. Cinta LED COB cálida indirecta (1.36 m, ~381 lm).","n":true,"y":221.41,"p":11.95,"d":0.77,"o":false,"por":""},{"c":"medida","t":"Mesa Ø 0.80","x":"Mesa redonda del comedor con 4 sillas.","n":false,"y":3.01,"p":-38.99,"d":1.22,"o":false,"por":""},{"c":"medida","t":"Pasillo de 0.90 m","x":"Ancho libre entre muros.","n":false,"y":153.43,"p":-53.66,"d":1.89,"o":false,"por":""},{"c":"medida","t":"Gimnasio de las gatas","x":"40 × 40 cm de base y 1.12 m de alto, junto al ventanal.","n":false,"y":319.4,"p":-13.42,"d":2.37,"o":false,"por":""},{"c":"medida","t":"Repisa mirador","x":"0.90 m de largo, a 0.50 m del piso, bajo el ventanal.","n":false,"y":310.05,"p":-18.77,"d":3.2,"o":false,"por":""}],"enlaces":[{"a":"08_pasillo_fondo","y":121.22,"d":1.93},{"a":"03_ventanal","y":305.42,"d":2.76}]},{"id":"05_pasillo_espejo","corto":"Pasillo","h":"pasillo-espejo","ini":20,"inip":-6,"alt":1.55,"nombre":"Pasillo, frente al espejo","amb":"pasillo","x":2.85,"y":3.25,"etiquetas":[{"c":"toma","t":"Toma a 0.35 m","x":"Muro occidental. Centro de la tapa a 0.35 m del piso.","n":false,"y":276.48,"p":-24.31,"d":2.92,"o":false,"por":""},{"c":"toma","t":"Toma a 0.35 m","x":"Existente: aquí se conecta la nevera (queda detrás de ella). Centro de la tapa a 0.35 m del piso.","n":false,"y":272.17,"p":-24.43,"d":2.9,"o":true,"por":"la nevera"},{"c":"toma","t":"Citófono a 1.35 m","x":"Muro occidental. Centro de la tapa a 1.35 m del piso.","n":false,"y":283.83,"p":-4.21,"d":2.73,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Muro sur del pasillo. Centro de la tapa a 1.15 m del piso.","n":false,"y":113.43,"p":-22.19,"d":1.06,"o":false,"por":""},{"c":"toma","t":"Toma a 1.10 m","x":"Sobre el mesón. Centro de la tapa a 1.10 m del piso.","n":false,"y":178.29,"p":-10.88,"d":2.38,"o":false,"por":""},{"c":"toma","t":"Toma a 1.15 m","x":"Lavadora. Centro de la tapa a 1.15 m del piso.","n":false,"y":157.9,"p":-9.0,"d":2.56,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":90.0,"p":65.56,"d":0.85,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":90.0,"p":20.14,"d":2.24,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":213.23,"p":23.95,"d":1.9,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":178.03,"p":27.96,"d":1.64,"o":false,"por":""},{"c":"toma","t":"Toma a 1.78 m","x":"Toma para la campana (queda dentro del mueble alto, encima de ella). Centro de la tapa a 1.78 m del piso.","n":true,"y":205.78,"p":5.06,"d":2.61,"o":true,"por":"los muebles altos"},{"c":"luz","t":"Cinta LED","x":"Bajo los muebles altos. Cinta LED COB cálida (1.74 m, ~487 lm).","n":true,"y":178.14,"p":1.86,"d":2.15,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante de la barra (E27, 800 lm).","n":true,"y":206.38,"p":47.82,"d":1.04,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la barra de 4 spots GU10 (300 lm c/u, luz cálida fija).","n":true,"y":311.47,"p":20.42,"d":2.21,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":313.06,"p":14.73,"d":3.03,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":265.67,"p":32.83,"d":1.42,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":240.33,"p":22.95,"d":1.97,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Cenefa sobre el sofá. Cinta LED COB cálida indirecta (2.30 m, ~644 lm).","n":true,"y":298.57,"p":13.0,"d":3.11,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Zócalo de la cocina. Cinta LED COB cálida indirecta (2.38 m, ~666 lm).","n":true,"y":187.71,"p":-36.92,"d":2.42,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Bajo la barra. Cinta LED COB cálida indirecta (1.18 m, ~330 lm).","n":true,"y":213.13,"p":-43.96,"d":0.79,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo del espejo. Cinta LED COB cálida indirecta (1.36 m, ~381 lm).","n":true,"y":24.79,"p":18.54,"d":0.5,"o":false,"por":""},{"c":"medida","t":"Sofá 2.00 × 0.90","x":"Sofá de 3 puestos, 2.00 m de largo por 0.90 m de fondo.","n":false,"y":301.56,"p":-15.99,"d":2.72,"o":false,"por":""},{"c":"medida","t":"1.05 m sofá a TV","x":"Espacio libre entre el frente del sofá y el TV. La mesa de centro va en medio.","n":false,"y":293.75,"p":-48.06,"d":2.04,"o":false,"por":""},{"c":"medida","t":"Nevera 334 L","x":"LG de 334 L, sola, sin mueble. Ocupa 0.71 × 0.60 m en planta.","n":false,"y":266.69,"p":-8.83,"d":2.28,"o":false,"por":""},{"c":"medida","t":"Barra 1.30 × 0.35","x":"A 1.05 m de altura, con 2 butacos.","n":false,"y":206.38,"p":-33.97,"d":0.84,"o":false,"por":""},{"c":"medida","t":"Estufa 60 × 43","x":"Con campana de 60 cm encima.","n":false,"y":208.4,"p":-14.63,"d":2.46,"o":false,"por":""},{"c":"medida","t":"Lavaplatos 53 × 43","x":"Poceta de acero en el mesón.","n":false,"y":181.36,"p":-16.37,"d":2.2,"o":false,"por":""},{"c":"medida","t":"Espejo Ø 0.60","x":"Redondo, con halo LED. Centro a 1.50 m del piso.","n":false,"y":26.0,"p":-6.25,"d":0.46,"o":false,"por":""},{"c":"medida","t":"Pasillo de 0.90 m","x":"Ancho libre entre muros.","n":false,"y":90.0,"p":-51.71,"d":1.94,"o":false,"por":""}],"enlaces":[{"a":"07_ropas","y":156.35,"d":1.5},{"a":"06_cocina","y":195.42,"d":1.5},{"a":"02_sala","y":311.35,"d":1.67},{"a":"01_entrada","y":243.55,"d":2.18},{"a":"08_pasillo_fondo","y":90.0,"d":2.35}]},{"id":"06_cocina","corto":"Cocina","h":"cocina","ini":125,"inip":-16,"alt":1.55,"nombre":"Cocina","amb":"cocina","x":2.45,"y":4.7,"etiquetas":[{"c":"toma","t":"Toma a 0.35 m","x":"Existente: aquí se conecta la nevera (queda detrás de ella). Centro de la tapa a 0.35 m del piso.","n":false,"y":304.68,"p":-23.77,"d":2.98,"o":true,"por":"la nevera"},{"c":"toma","t":"Toma a 0.30 m","x":"Machón blanco frente a la sala. Centro de la tapa a 0.30 m del piso.","n":false,"y":356.85,"p":-29.79,"d":2.52,"o":true,"por":"la barra"},{"c":"toma","t":"Toma a 1.10 m","x":"Sobre el mesón. Centro de la tapa a 1.10 m del piso.","n":false,"y":152.16,"p":-24.09,"d":1.1,"o":false,"por":""},{"c":"toma","t":"Toma a 1.15 m","x":"Lavadora. Centro de la tapa a 1.15 m del piso.","n":false,"y":123.4,"p":-13.89,"d":1.67,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Interruptor doble reubicado (paneles / colgante de la barra); el anterior estaba en el muro que se retira. Centro de la tapa a 1.15 m del piso.","n":true,"y":48.41,"p":-18.58,"d":1.26,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":27.35,"p":25.25,"d":1.8,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":270.0,"p":54.46,"d":0.95,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":90.0,"p":59.7,"d":0.89,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":91.7,"p":24.61,"d":1.85,"o":false,"por":""},{"c":"toma","t":"Toma a 1.78 m","x":"Toma para la campana (queda dentro del mueble alto, encima de ella). Centro de la tapa a 1.78 m del piso.","n":true,"y":219.36,"p":11.3,"d":1.17,"o":true,"por":"los muebles altos"},{"c":"luz","t":"Cinta LED","x":"Bajo los muebles altos. Cinta LED COB cálida (1.74 m, ~487 lm).","n":true,"y":146.12,"p":4.75,"d":0.85,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante de la barra (E27, 800 lm).","n":true,"y":6.23,"p":42.86,"d":1.13,"o":false,"por":""},{"c":"toma","t":"Toma a 1.14 m","x":"Toma doble oculta tras el TV. Centro de la tapa a 1.14 m del piso.","n":true,"y":357.31,"p":-9.12,"d":2.59,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la barra de 4 spots GU10 (300 lm c/u, luz cálida fija).","n":true,"y":337.81,"p":14.19,"d":3.14,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":329.85,"p":26.09,"d":1.75,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":294.99,"p":30.6,"d":1.51,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo detrás del TV. Cinta LED COB cálida indirecta (1.60 m, ~448 lm).","n":true,"y":357.96,"p":-14.19,"d":2.63,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Zócalo de la cocina. Cinta LED COB cálida indirecta (2.38 m, ~666 lm).","n":true,"y":163.41,"p":-71.39,"d":1.54,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Bajo la barra. Cinta LED COB cálida indirecta (1.18 m, ~330 lm).","n":true,"y":5.27,"p":-29.19,"d":1.12,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo del espejo. Cinta LED COB cálida indirecta (1.36 m, ~381 lm).","n":true,"y":17.67,"p":4.63,"d":1.98,"o":false,"por":""},{"c":"medida","t":"TV de 43″","x":"Sobre el machón, con el centro a 1.14 m del piso.","n":false,"y":354.4,"p":-9.09,"d":2.59,"o":false,"por":""},{"c":"medida","t":"1.05 m sofá a TV","x":"Espacio libre entre el frente del sofá y el TV. La mesa de centro va en medio.","n":false,"y":336.97,"p":-34.97,"d":2.65,"o":false,"por":""},{"c":"medida","t":"Nevera 334 L","x":"LG de 334 L, sola, sin mueble. Ocupa 0.71 × 0.60 m en planta.","n":false,"y":305.51,"p":-8.76,"d":2.3,"o":false,"por":""},{"c":"medida","t":"Barra 1.30 × 0.35","x":"A 1.05 m de altura, con 2 butacos.","n":false,"y":6.23,"p":-29.52,"d":0.95,"o":false,"por":""},{"c":"medida","t":"0.98 m barra a mesón","x":"Espacio libre entre la barra y el mesón de la cocina.","n":false,"y":102.53,"p":-86.53,"d":1.52,"o":false,"por":""},{"c":"medida","t":"Estufa 60 × 43","x":"Con campana de 60 cm encima.","n":false,"y":228.76,"p":-32.56,"d":1.15,"o":false,"por":""},{"c":"medida","t":"Lavaplatos 53 × 43","x":"Poceta de acero en el mesón.","n":false,"y":152.06,"p":-39.69,"d":0.97,"o":false,"por":""},{"c":"medida","t":"Lavadora 60 × 60","x":"LG de 22 kg.","n":false,"y":110.56,"p":-18.49,"d":1.89,"o":false,"por":""},{"c":"medida","t":"Arenero","x":"Cubierto, en la zona de ropas.","n":false,"y":91.69,"p":-33.76,"d":2.03,"o":false,"por":""},{"c":"medida","t":"Espejo Ø 0.60","x":"Redondo, con halo LED. Centro a 1.50 m del piso.","n":false,"y":17.88,"p":-1.47,"d":1.96,"o":false,"por":""}],"enlaces":[{"a":"07_ropas","y":85.43,"d":1.0},{"a":"05_pasillo_espejo","y":15.42,"d":1.5},{"a":"01_entrada","y":287.21,"d":1.62},{"a":"02_sala","y":341.57,"d":2.69}]},{"id":"07_ropas","corto":"Ropas","h":"ropas","ini":110,"inip":-6,"alt":1.55,"nombre":"Zona de ropas","amb":"cocina","x":3.45,"y":4.62,"etiquetas":[{"c":"toma","t":"Toma a 1.10 m","x":"Sobre el mesón. Centro de la tapa a 1.10 m del piso.","n":false,"y":208.65,"p":-22.15,"d":1.19,"o":false,"por":""},{"c":"toma","t":"Toma a 1.15 m","x":"Lavadora. Centro de la tapa a 1.15 m del piso.","n":false,"y":160.16,"p":-21.2,"d":1.11,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Interruptor doble reubicado (paneles / colgante de la barra); el anterior estaba en el muro que se retira. Centro de la tapa a 1.15 m del piso.","n":true,"y":351.19,"p":-29.11,"d":0.82,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":267.05,"p":26.39,"d":1.73,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":261.72,"p":54.18,"d":0.95,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":100.82,"p":48.04,"d":1.04,"o":false,"por":""},{"c":"toma","t":"Toma a 1.78 m","x":"Toma para la campana (queda dentro del mueble alto, encima de ella). Centro de la tapa a 1.78 m del piso.","n":true,"y":240.72,"p":6.61,"d":2.0,"o":true,"por":"los muebles altos"},{"c":"luz","t":"Cinta LED","x":"Bajo los muebles altos. Cinta LED COB cálida (1.74 m, ~487 lm).","n":true,"y":214.2,"p":4.25,"d":0.95,"o":false,"por":""},{"c":"luz","t":"Salida de techo","x":"Para la lámpara colgante de la barra (E27, 800 lm).","n":true,"y":309.31,"p":33.21,"d":1.41,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":305.57,"p":19.29,"d":2.33,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":282.17,"p":19.05,"d":2.36,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Zócalo de la cocina. Cinta LED COB cálida indirecta (2.38 m, ~666 lm).","n":true,"y":237.4,"p":-54.96,"d":1.78,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Bajo la barra. Cinta LED COB cálida indirecta (1.18 m, ~330 lm).","n":true,"y":314.52,"p":-23.2,"d":1.39,"o":false,"por":""},{"c":"medida","t":"1.05 m sofá a TV","x":"Espacio libre entre el frente del sofá y el TV. La mesa de centro va en medio.","n":false,"y":316.06,"p":-29.69,"d":3.07,"o":false,"por":""},{"c":"medida","t":"Nevera 334 L","x":"LG de 334 L, sola, sin mueble. Ocupa 0.71 × 0.60 m en planta.","n":false,"y":293.51,"p":-6.43,"d":3.13,"o":false,"por":""},{"c":"medida","t":"Barra 1.30 × 0.35","x":"A 1.05 m de altura, con 2 butacos.","n":false,"y":309.31,"p":-21.78,"d":1.27,"o":false,"por":""},{"c":"medida","t":"0.98 m barra a mesón","x":"Espacio libre entre la barra y el mesón de la cocina.","n":false,"y":263.73,"p":-58.94,"d":1.77,"o":false,"por":""},{"c":"medida","t":"Estufa 60 × 43","x":"Con campana de 60 cm encima.","n":false,"y":247.4,"p":-18.31,"d":1.97,"o":false,"por":""},{"c":"medida","t":"Lavaplatos 53 × 43","x":"Poceta de acero en el mesón.","n":false,"y":221.3,"p":-32.19,"d":1.16,"o":false,"por":""},{"c":"medida","t":"Lavadora 60 × 60","x":"LG de 22 kg.","n":false,"y":136.24,"p":-31.4,"d":1.15,"o":false,"por":""},{"c":"medida","t":"Arenero","x":"Cubierto, en la zona de ropas.","n":false,"y":100.67,"p":-58.14,"d":1.33,"o":false,"por":""}],"enlaces":[{"a":"06_cocina","y":265.43,"d":1.0},{"a":"05_pasillo_espejo","y":336.35,"d":1.5}]},{"id":"08_pasillo_fondo","corto":"Fondo del pasillo","h":"pasillo-fondo","ini":90,"inip":-6,"alt":1.55,"nombre":"Pasillo, al fondo","amb":"pasillo","x":5.2,"y":3.25,"etiquetas":[{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Muro sur del pasillo. Centro de la tapa a 1.15 m del piso.","n":false,"y":254.95,"p":-14.92,"d":1.55,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Se cambia por interruptor doble (paneles / líneas LED del panel). Centro de la tapa a 1.15 m del piso.","n":true,"y":337.17,"p":-21.21,"d":1.11,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Tras la puerta. Centro de la tapa a 1.15 m del piso.","n":false,"y":208.1,"p":-18.91,"d":1.23,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":14.48,"p":17.26,"d":2.6,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":25.5,"p":28.13,"d":1.63,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":270.0,"p":21.06,"d":2.14,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":270.0,"p":72.01,"d":0.81,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":184.97,"p":33.71,"d":1.39,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":180.56,"p":20.59,"d":2.19,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":96.34,"p":23.03,"d":1.97,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":94.16,"p":15.6,"d":2.86,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Se mueve aquí porque el clóset tapa el anterior. Centro de la tapa a 1.15 m del piso.","n":true,"y":75.96,"p":-13.97,"d":1.66,"o":true,"por":"la puerta abierta"},{"c":"toma","t":"Toma a 0.60 m","x":"Mesa de noche / cargador. Centro de la tapa a 0.60 m del piso.","n":true,"y":76.3,"p":-29.98,"d":1.9,"o":true,"por":"la puerta abierta"},{"c":"toma","t":"Toma del aire a 2.14 m","x":"Aire acondicionado (circuito propio). Centro de la tapa a 2.14 m del piso.","n":true,"y":84.04,"p":10.52,"d":3.23,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":303.85,"p":21.3,"d":2.12,"o":false,"por":""},{"c":"toma","t":"Toma del aire a 2.14 m","x":"Aire acondicionado de la oficina (110 V, circuito propio). Centro de la tapa a 2.14 m del piso.","n":true,"y":27.61,"p":9.76,"d":3.48,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Bajo la barra. Cinta LED COB cálida indirecta (1.18 m, ~330 lm).","n":true,"y":259.88,"p":-11.44,"d":2.76,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Halo del espejo. Cinta LED COB cálida indirecta (1.36 m, ~381 lm).","n":true,"y":281.39,"p":4.17,"d":2.2,"o":false,"por":""},{"c":"aire","t":"Aire 9.000 BTU","x":"Mabe Inverter 9.000 BTU a 110 V. Unidad interior sobre la cama, borde inferior a 2.00 m del piso.","n":true,"y":92.86,"p":10.93,"d":3.06,"o":false,"por":""},{"c":"aire","t":"Aire 9.000 BTU","x":"Mabe Inverter 9.000 BTU a 110 V. Unidad interior en el muro de fachada, borde inferior a 2.02 m del piso.","n":true,"y":21.42,"p":10.98,"d":3.15,"o":false,"por":""},{"c":"medida","t":"Espejo Ø 0.60","x":"Redondo, con halo LED. Centro a 1.50 m del piso.","n":false,"y":280.8,"p":-1.31,"d":2.19,"o":false,"por":""},{"c":"medida","t":"Pasillo de 0.90 m","x":"Ancho libre entre muros.","n":false,"y":270.0,"p":-52.89,"d":1.91,"o":false,"por":""},{"c":"medida","t":"Cama 1.40 × 1.90","x":"Contra el muro oriental, con la cabecera al norte.","n":false,"y":104.46,"p":-19.66,"d":2.76,"o":false,"por":""}],"enlaces":[{"a":"10_bano","y":185.86,"d":1.18},{"a":"11_alcoba_puerta","y":96.03,"d":1.43},{"a":"09_oficina","y":3.18,"d":1.8},{"a":"04_comedor","y":301.22,"d":1.93},{"a":"05_pasillo_espejo","y":270.0,"d":2.35}]},{"id":"09_oficina","corto":"Oficina","h":"oficina","ini":80,"inip":-10,"alt":1.55,"nombre":"Oficina","amb":"oficina","x":5.3,"y":1.45,"etiquetas":[{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Se cambia por interruptor doble (paneles / líneas LED del panel). Centro de la tapa a 1.15 m del piso.","n":true,"y":210.47,"p":-22.08,"d":1.06,"o":false,"por":""},{"c":"toma","t":"Toma a 0.35 m","x":"Muro oriental. Centro de la tapa a 0.35 m del piso.","n":false,"y":95.56,"p":-37.8,"d":1.96,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Tras la puerta. Centro de la tapa a 1.15 m del piso.","n":false,"y":192.94,"p":-7.84,"d":2.93,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":40.91,"p":44.12,"d":1.11,"o":false,"por":""},{"c":"luz","t":"Panel LED 18 W","x":"Ilumax Frameless CCT 18 W (1530 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":133.88,"p":46.87,"d":1.06,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Panel de la oficina. Línea de luz vertical 1.45 m (cinta LED COB cálida en perfil de aluminio, ~345 lm).","n":true,"y":62.04,"p":20.09,"d":1.89,"o":false,"por":""},{"c":"luz","t":"Cinta LED","x":"Panel de la oficina. Línea de luz vertical 1.45 m (cinta LED COB cálida en perfil de aluminio, ~345 lm).","n":true,"y":115.04,"p":20.56,"d":1.85,"o":false,"por":""},{"c":"toma","t":"Toma a 0.35 m","x":"Toma doble para el PC y el adaptador de las líneas LED. Centro de la tapa a 0.35 m del piso.","n":true,"y":113.51,"p":-35.55,"d":2.06,"o":false,"por":""},{"c":"toma","t":"Toma del aire a 2.14 m","x":"Aire acondicionado de la oficina (110 V, circuito propio). Centro de la tapa a 2.14 m del piso.","n":true,"y":50.23,"p":16.93,"d":2.03,"o":true,"por":"la unidad del aire"},{"c":"aire","t":"Aire 9.000 BTU","x":"Mabe Inverter 9.000 BTU a 110 V. Unidad interior en el muro de fachada, borde inferior a 2.02 m del piso.","n":true,"y":43.64,"p":21.9,"d":1.61,"o":false,"por":""},{"c":"medida","t":"Escritorio 2.50 × 0.50","x":"De muro a muro.","n":false,"y":87.83,"p":-30.24,"d":1.53,"o":false,"por":""}],"enlaces":[{"a":"08_pasillo_fondo","y":183.18,"d":1.8}]},{"id":"10_bano","corto":"Baño","h":"bano","ini":95,"inip":-8,"alt":1.55,"nombre":"Baño","amb":"bano","x":5.08,"y":4.42,"etiquetas":[{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Se cambia por interruptor doble (paneles / líneas LED del panel). Centro de la tapa a 1.15 m del piso.","n":true,"y":352.48,"p":-10.6,"d":2.18,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Tras la puerta. Centro de la tapa a 1.15 m del piso.","n":false,"y":288.03,"p":-41.49,"d":0.6,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":353.66,"p":33.19,"d":1.41,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":45.0,"p":87.9,"d":0.77,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":173.52,"p":41.0,"d":1.17,"o":false,"por":""},{"c":"toma","t":"Toma a 1.76 m","x":"Salida para espejo LED y cinta LED del estante (queda detrás del espejo). Centro de la tapa a 1.76 m del piso.","n":true,"y":66.04,"p":16.94,"d":0.72,"o":false,"por":""}],"enlaces":[{"a":"08_pasillo_fondo","y":5.86,"d":1.18}]},{"id":"11_alcoba_puerta","corto":"Alcoba","h":"alcoba-puerta","ini":110,"inip":-12,"alt":1.55,"nombre":"Alcoba, desde la puerta","amb":"alcoba","x":6.62,"y":3.4,"etiquetas":[{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Muro sur del pasillo. Centro de la tapa a 1.15 m del piso.","n":false,"y":265.22,"p":-7.91,"d":2.91,"o":false,"por":""},{"c":"toma","t":"Toma a 0.35 m","x":"Muro oriental. Centro de la tapa a 0.35 m del piso.","n":false,"y":86.71,"p":-34.55,"d":2.12,"o":true,"por":"la cama"},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":275.13,"p":24.67,"d":1.85,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":97.5,"p":63.54,"d":0.86,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":92.15,"p":30.05,"d":1.54,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":166.22,"p":25.76,"d":1.77,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":139.37,"p":20.66,"d":2.18,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Se mueve aquí porque el clóset tapa el anterior. Centro de la tapa a 1.15 m del piso.","n":true,"y":14.53,"p":-35.64,"d":0.69,"o":false,"por":""},{"c":"toma","t":"Toma a 0.60 m","x":"Mesa de noche / cargador. Centro de la tapa a 0.60 m del piso.","n":true,"y":18.43,"p":-59.07,"d":1.11,"o":false,"por":""},{"c":"toma","t":"Toma del aire a 2.14 m","x":"Aire acondicionado (circuito propio). Centro de la tapa a 2.14 m del piso.","n":true,"y":74.58,"p":18.1,"d":1.9,"o":false,"por":""},{"c":"toma","t":"Toma a 1.00 m","x":"TV (doble, queda tras el panel). Centro de la tapa a 1.00 m del piso.","n":true,"y":162.75,"p":-13.49,"d":2.36,"o":false,"por":""},{"c":"aire","t":"Aire 9.000 BTU","x":"Mabe Inverter 9.000 BTU a 110 V. Unidad interior sobre la cama, borde inferior a 2.00 m del piso.","n":true,"y":90.0,"p":20.16,"d":1.68,"o":false,"por":""},{"c":"medida","t":"Pasillo de 0.90 m","x":"Ancho libre entre muros.","n":false,"y":273.34,"p":-30.56,"d":2.99,"o":false,"por":""},{"c":"medida","t":"Clóset 1.95 × 0.60","x":"Puertas corredizas.","n":false,"y":185.4,"p":-11.09,"d":1.3,"o":false,"por":""},{"c":"medida","t":"Cama 1.40 × 1.90","x":"Contra el muro oriental, con la cabecera al norte.","n":false,"y":114.44,"p":-37.58,"d":1.52,"o":false,"por":""},{"c":"medida","t":"0.50 m clóset a cama","x":"Paso libre entre el clóset y la cama.","n":false,"y":171.03,"p":-57.68,"d":1.8,"o":false,"por":""},{"c":"medida","t":"Mueble TV 1.46 × 0.37","x":"Con TV de 50 pulgadas.","n":false,"y":152.09,"p":-23.63,"d":2.5,"o":false,"por":""}],"enlaces":[{"a":"08_pasillo_fondo","y":276.03,"d":1.43},{"a":"12_alcoba_pies","y":157.48,"d":1.78}]},{"id":"12_alcoba_pies","corto":"Pies de la cama","h":"alcoba-pies","ini":0,"inip":-14,"alt":1.55,"nombre":"Alcoba, a los pies de la cama","amb":"alcoba","x":7.3,"y":5.04,"etiquetas":[{"c":"toma","t":"Toma a 0.35 m","x":"Muro oriental. Centro de la tapa a 0.35 m del piso.","n":false,"y":31.35,"p":-30.5,"d":2.36,"o":true,"por":"la cama"},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":349.32,"p":25.45,"d":1.79,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":22.23,"p":24.15,"d":1.88,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":286.7,"p":67.87,"d":0.83,"o":false,"por":""},{"c":"luz","t":"Panel LED 8 W","x":"Ilumax Frameless CCT 8 W (680 lm): cálida 3000 K / neutra 4000 K. De incrustar en el cielo raso (2.37 m).","n":false,"y":82.12,"p":49.56,"d":1.01,"o":false,"por":""},{"c":"interruptor","t":"Interruptor a 1.15 m","x":"Se mueve aquí porque el clóset tapa el anterior. Centro de la tapa a 1.15 m del piso.","n":true,"y":346.09,"p":-10.1,"d":2.28,"o":false,"por":""},{"c":"toma","t":"Toma a 0.60 m","x":"Mesa de noche / cargador. Centro de la tapa a 0.60 m del piso.","n":true,"y":347.08,"p":-23.01,"d":2.43,"o":false,"por":""},{"c":"toma","t":"Toma del aire a 2.14 m","x":"Aire acondicionado (circuito propio). Centro de la tapa a 2.14 m del piso.","n":true,"y":26.57,"p":13.98,"d":2.44,"o":true,"por":"la unidad del aire"},{"c":"toma","t":"Toma a 1.00 m","x":"TV (doble, queda tras el panel). Centro de la tapa a 1.00 m del piso.","n":true,"y":180.0,"p":-45.0,"d":0.78,"o":false,"por":""},{"c":"aire","t":"Aire 9.000 BTU","x":"Mabe Inverter 9.000 BTU a 110 V. Unidad interior sobre la cama, borde inferior a 2.00 m del piso.","n":true,"y":28.76,"p":17.23,"d":1.96,"o":false,"por":""},{"c":"medida","t":"Clóset 1.95 × 0.60","x":"Puertas corredizas.","n":false,"y":294.82,"p":-15.84,"d":0.92,"o":false,"por":""},{"c":"medida","t":"Cama 1.40 × 1.90","x":"Contra el muro oriental, con la cabecera al norte.","n":false,"y":20.22,"p":-37.43,"d":1.53,"o":false,"por":""},{"c":"medida","t":"0.50 m clóset a cama","x":"Paso libre entre el clóset y la cama.","n":false,"y":322.47,"p":-60.21,"d":1.75,"o":false,"por":""},{"c":"medida","t":"0.48 m a los pies","x":"Paso libre entre la cama y el mueble del TV.","n":false,"y":90.0,"p":-73.51,"d":1.59,"o":false,"por":""},{"c":"medida","t":"Mueble TV 1.46 × 0.37","x":"Con TV de 50 pulgadas.","n":false,"y":134.26,"p":-61.43,"d":1.14,"o":false,"por":""}],"enlaces":[{"a":"11_alcoba_puerta","y":337.48,"d":1.78}]}],"ambientes":{"sala":["Sala","9.3 m²"],"comedor":["Comedor","2.05 × 2.50 m · 5.3 m²"],"pasillo":["Pasillo","0.90 m de ancho · 3.0 m²"],"cocina":["Cocina y zona de ropas","5.6 m²"],"oficina":["Oficina","2.16 × 2.50 m · 5.4 m²"],"bano":["Baño","2.1 m²"],"alcoba":["Alcoba principal","2.50 × 2.85 m · 7.1 m²"]},"plano":{"muros":[[0,0.6,0.0,0.15],[2.39,3.44,0.0,0.15],[3.44,4.59,0.0,0.15],[4.59,4.74,0.0,0.15],[4.74,5.94,0.0,0.15],[5.94,7.05,0.0,0.15],[0,0.15,0.0,4.73],[0,0.17,4.58,4.73],[1.12,1.19,4.58,4.73],[1.19,1.34,4.58,5.8],[1.34,3.34,5.65,5.8],[3.34,3.42,5.65,5.8],[3.42,4.4,5.65,5.8],[4.4,4.59,5.65,5.8],[4.59,5.24,5.65,5.8],[5.24,5.66,5.65,5.8],[5.66,5.92,5.65,5.8],[5.92,8.57,5.65,5.8],[8.42,8.57,2.65,5.8],[7.05,8.25,2.65,2.8],[8.25,8.57,2.65,2.8],[6.9,7.05,0.0,2.65],[2.39,2.54,0.15,0.55],[2.39,2.54,1.65,2.65],[2.39,3.72,2.65,2.8],[4.52,4.59,2.65,2.8],[4.59,4.76,2.65,2.8],[5.56,5.92,2.65,2.8],[5.92,7.05,2.65,2.8],[4.59,4.74,0.15,2.65],[3.19,4.59,3.7,3.85],[4.59,4.62,3.7,3.85],[5.27,5.77,3.7,3.85],[4.44,4.59,3.85,4.95],[4.44,4.59,4.95,5.65],[5.77,5.92,2.8,2.87],[5.77,5.92,3.68,3.85],[5.77,5.92,3.85,5.65]],"antepechos":[[0.6,2.39,0.0,0.15]],"muebles":[[5.92,6.52,3.7,5.65],[5.92,6.52,5.25,5.65],[7.02,8.42,2.8,4.8],[8.22,8.42,3.047,3.752],[6.96,8.42,5.28,5.65],[6.4,6.9,0.15,2.65],[5.79,6.32,1.13,1.67],[3.83,4.43,5.03,5.63],[5.35,5.7,3.9,4.38],[6.41,6.87,0.2,0.57],[6.44,6.86,2.3,2.62],[1.34,3.82,5.03,5.65],[1.42,2.02,5.12,5.555],[2.535,3.065,5.145,5.575],[1.42,4.42,5.34,5.65],[1.89,3.19,3.7,4.05],[2.095,2.405,4.085,4.395],[2.695,3.005,4.085,4.395],[3.83,4.43,3.87,4.47],[3.772,3.812,3.85,4.45],[3.83,4.43,3.85,4.79],[0.17,1.07,0.88,2.88],[2.36,2.39,1.65,2.65],[2.115,2.39,1.675,2.625],[1.22,1.82,1.1,1.7],[0.25,0.59,0.35,0.69],[0.2,0.91,3.08,3.68],[3.2,4.0,0.9,1.7],[3.814,4.234,1.514,1.934],[2.966,3.386,1.514,1.934],[2.966,3.386,0.666,1.086],[3.814,4.234,0.666,1.086],[2.54,2.79,1.7,2.6],[1.75,2.32,0.3,0.7],[0.78,1.68,0.15,0.42],[3.87,4.41,4.5,5.0],[2.57,3.13,3.72,3.94]],"pisos":[[0,7.05,0,2.8],[0,8.57,2.65,4.75],[1.2,8.57,4.6,5.8]],"ancho":8.57,"fondo":5.8}};
+const LOCAL = location.protocol === "file:";
+const P = DATOS.puntos;
+const CATS = [["toma", "Tomas"], ["interruptor", "Interruptores"], ["luz", "Luces"], ["aire", "Aires"], ["medida", "Muebles y medidas"]];
+const $ = (id) => document.getElementById(id);
+const RAD = Math.PI / 180;
+
+// ---------- estado ----------
+const est = { i: 0, tono: "calida", plano: window.innerWidth > 720, etiquetas: true, cats: { toma: true, interruptor: true, luz: true, aire: true, medida: true }, yaw: 45, pitch: 0, fov: 72 };
+try {
+  const g = JSON.parse(localStorage.getItem("recorrido360r5") || "null");
+  if (g) { if (g.tono === "neutra") est.tono = "neutra"; if (g.etiquetas === false) est.etiquetas = false; if (typeof g.plano === "boolean") est.plano = g.plano; if (g.cats) for (const k in est.cats) if (g.cats[k] === false) est.cats[k] = false; }
+} catch (e) {}
+function guardar() { try { localStorage.setItem("recorrido360r5", JSON.stringify({ tono: est.tono, etiquetas: est.etiquetas, plano: est.plano, cats: est.cats })); } catch (e) {} }
+
+// ---------- WebGL ----------
+const lienzo = $("lienzo");
+const gl = lienzo.getContext("webgl2", { antialias: false, alpha: false }) || lienzo.getContext("webgl", { antialias: false, alpha: false });
+const GL2 = !!gl && typeof WebGL2RenderingContext !== "undefined" && gl instanceof WebGL2RenderingContext;
+let prog, uMVP, uAlpha, nIdx = 0, aniso = null, maxTex = 4096;
+function avisar(t) { const a = $("aviso"); if (t) { a.textContent = t; a.hidden = false; } else a.hidden = true; }
+function iniciarGL() {
+  const sh = (tipo, src) => { const s = gl.createShader(tipo); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+  prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, "attribute vec3 aPos; attribute vec2 aUV; uniform mat4 uMVP; varying vec2 vUV; void main(){ vUV = aUV; gl_Position = uMVP * vec4(aPos, 1.0); }"));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, "precision highp float; varying vec2 vUV; uniform sampler2D uTex; uniform float uAlpha; void main(){ gl_FragColor = vec4(texture2D(uTex, vUV).rgb, uAlpha); }"));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  uMVP = gl.getUniformLocation(prog, "uMVP"); uAlpha = gl.getUniformLocation(prog, "uAlpha");
+  // esfera: el centro de la panorámica (u = 0.5) mira al norte (-Z); este = +X; arriba = +Y
+  const NL = 128, NA = 64, pos = [], uv = [], idx = [];
+  for (let j = 0; j <= NA; j++) {
+    const fi = Math.PI / 2 - j * Math.PI / NA;
+    for (let i = 0; i <= NL; i++) {
+      const th = -Math.PI + i * 2 * Math.PI / NL;
+      pos.push(Math.sin(th) * Math.cos(fi), Math.sin(fi), -Math.cos(th) * Math.cos(fi));
+      uv.push(i / NL, j / NA);
+    }
+  }
+  for (let j = 0; j < NA; j++) for (let i = 0; i < NL; i++) { const a = j * (NL + 1) + i, b = a + NL + 1; idx.push(a, b, a + 1, a + 1, b, b + 1); }
+  nIdx = idx.length;
+  const buf = (arr, loc, n) => { const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW); const l = gl.getAttribLocation(prog, loc); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, 0, 0); };
+  buf(pos, "aPos", 3); buf(uv, "aUV", 2);
+  const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(idx), gl.STATIC_DRAW);
+  aniso = gl.getExtension("EXT_texture_filter_anisotropic");
+  maxTex = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+}
+const pot = (n) => (n & (n - 1)) === 0;
+function crearTextura(img) {
+  let src = img, w = img.naturalWidth, h = img.naturalHeight;
+  if (w > maxTex) { const c = document.createElement("canvas"); c.width = maxTex; c.height = Math.round(maxTex * h / w); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height); src = c; w = c.width; h = c.height; }
+  const t = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, t);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, src);
+  if (GL2 || (pot(w) && pot(h))) {
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+  } else {
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  }
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  if (aniso) gl.texParameterf(gl.TEXTURE_2D, aniso.TEXTURE_MAX_ANISOTROPY_EXT, Math.min(8, gl.getParameter(aniso.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
+  return t;
+}
+
+// ---------- carga de panorámicas ----------
+// En el PC (archivo abierto con doble clic) el navegador no deja usar una foto suelta como textura, así que cada
+// panorámica viene también envuelta en un .js; en la página publicada se cargan los .jpg directamente.
+const esperando = {};
+window.__pano = (clave, uri) => { const f = esperando[clave]; delete esperando[clave]; if (f) f(uri); };
+function cargarImagen(clave) {
+  return new Promise((ok, mal) => {
+    const img = new Image();
+    img.onload = () => ok(img);
+    img.onerror = () => mal(new Error(clave));
+    if (LOCAL) {
+      esperando[clave] = (uri) => { img.src = uri; };
+      const s = document.createElement("script");
+      s.src = "panos/" + clave + ".js";
+      s.onload = () => s.remove();
+      s.onerror = () => { delete esperando[clave]; s.remove(); mal(new Error(clave)); };
+      document.head.appendChild(s);
+    } else {
+      img.src = "panos/" + clave + ".jpg";
+    }
+  });
+}
+const cache = new Map();          // clave -> textura (las 3 más recientes)
+async function textura(clave) {
+  if (cache.has(clave)) { const t = cache.get(clave); cache.delete(clave); cache.set(clave, t); return t; }
+  const img = await cargarImagen(clave);
+  const t = crearTextura(img);
+  cache.set(clave, t);
+  while (cache.size > 3) { const k = cache.keys().next().value; if (k === actual.clave || k === previa.clave) { const v = cache.get(k); cache.delete(k); cache.set(k, v); continue; } gl.deleteTexture(cache.get(k)); cache.delete(k); }
+  return t;
+}
+const actual = { clave: "", tex: null }, previa = { clave: "", tex: null };
+let mezcla = 1, tMezcla = 0, pedido = 0;
+async function mostrar(i, opciones) {
+  opciones = opciones || {};
+  const clave = est.tono + "_" + P[i].id, n = ++pedido;
+  const tardo = setTimeout(() => { if (n === pedido) avisar("Cargando " + P[i].nombre + "…"); }, 250);
+  let t;
+  try { t = await textura(clave); }
+  catch (e) { clearTimeout(tardo); if (n === pedido) avisar("No se pudo cargar la panorámica de " + P[i].nombre + " (" + (est.tono === "neutra" ? "luz neutra" : "luz cálida") + "). Revisa que la carpeta panos esté junto a este archivo."); return; }
+  clearTimeout(tardo);
+  if (n !== pedido) return;
+  avisar("");
+  const cambioPunto = i !== est.i || !actual.tex;
+  previa.clave = actual.clave; previa.tex = actual.tex;
+  actual.clave = clave; actual.tex = t;
+  est.i = i;
+  if (cambioPunto && !opciones.conservarVista) { est.yaw = P[i].ini; est.pitch = P[i].inip; }
+  else if (cambioPunto) est.pitch = Math.max(-25, Math.min(15, est.pitch));
+  mezcla = previa.tex && !reducir() ? 0 : 1; tMezcla = performance.now();
+  cerrarFicha();
+  armarMarcas(); pintarCabecera(); pintarPlano(); pintarFiltros();
+  try { if (location.hash !== "#" + P[i].h) location.hash = P[i].h; } catch (e) {}
+  sucio = true;
+}
+const reducir = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ---------- cámara ----------
+let ancho = 1, alto = 1, sucio = true;
+function ajustar() {
+  const r = Math.min(window.devicePixelRatio || 1, 2);
+  ancho = lienzo.clientWidth; alto = lienzo.clientHeight;
+  const w = Math.max(1, Math.round(ancho * r)), h = Math.max(1, Math.round(alto * r));
+  if (lienzo.width !== w || lienzo.height !== h) { lienzo.width = w; lienzo.height = h; }
+  sucio = true;
+}
+function base() {
+  const th = est.yaw * RAD, fi = est.pitch * RAD;
+  const f = [Math.sin(th) * Math.cos(fi), Math.sin(fi), -Math.cos(th) * Math.cos(fi)];
+  const r = [Math.cos(th), 0, Math.sin(th)];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  // el campo de visión se mide sobre el lado corto de la pantalla
+  const asp = ancho / alto, tc = Math.tan(est.fov * RAD / 2), tope = Math.tan(54 * RAD);
+  let tx, ty;
+  if (asp >= 1) { tx = Math.min(tc * asp, tope); ty = tx / asp; } else { ty = Math.min(tc / asp, tope); tx = ty * asp; }
+  return { f, r, u, tx, ty };
+}
+function dir(yaw, pitch) { const th = yaw * RAD, fi = pitch * RAD; return [Math.sin(th) * Math.cos(fi), Math.sin(fi), -Math.cos(th) * Math.cos(fi)]; }
+function dibujar() {
+  const b = base();
+  const n = 0.05, fa = 10, fy = 1 / b.ty, fx = 1 / b.tx;
+  const V = [b.r[0], b.u[0], -b.f[0], 0, b.r[1], b.u[1], -b.f[1], 0, b.r[2], b.u[2], -b.f[2], 0, 0, 0, 0, 1];
+  const Pm = [fx, 0, 0, 0, 0, fy, 0, 0, 0, 0, (fa + n) / (n - fa), -1, 0, 0, 2 * fa * n / (n - fa), 0];
+  const M = new Float32Array(16);
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += Pm[k * 4 + r] * V[c * 4 + k]; M[c * 4 + r] = s; }
+  gl.viewport(0, 0, lienzo.width, lienzo.height);
+  gl.clearColor(0.078, 0.067, 0.059, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniformMatrix4fv(uMVP, false, M);
+  if (mezcla < 1 && previa.tex) { gl.disable(gl.BLEND); gl.uniform1f(uAlpha, 1); gl.bindTexture(gl.TEXTURE_2D, previa.tex); gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0); gl.enable(gl.BLEND); }
+  else gl.disable(gl.BLEND);
+  if (actual.tex) { gl.uniform1f(uAlpha, mezcla); gl.bindTexture(gl.TEXTURE_2D, actual.tex); gl.drawElements(gl.TRIANGLES, nIdx, gl.UNSIGNED_SHORT, 0); }
+  colocarMarcas(b);
+  girarCono();
+}
+
+// ---------- marcas (enlaces y etiquetas) ----------
+const marcas = $("marcas");
+let lista = [];
+function armarMarcas() {
+  marcas.textContent = "";
+  lista = [];
+  const p = P[est.i];
+  for (const l of p.enlaces) {
+    const j = P.findIndex((q) => q.id === l.a), q = P[j];
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "marca ir";
+    b.innerHTML = "<i></i><span></span>"; b.lastChild.textContent = q.corto;
+    b.setAttribute("aria-label", "Ir a " + q.nombre);
+    b.addEventListener("click", () => mostrar(j, { conservarVista: true }));
+    const esc = Math.max(0.62, Math.min(1, 1.25 - l.d * 0.17));
+    marcas.appendChild(b);
+    lista.push({ el: b, d: dir(l.y, -Math.atan2(p.alt - 0.35, l.d) / RAD), tipo: "ir", esc });
+  }
+  for (const e of p.etiquetas) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "marca eti c-" + e.c + (e.o ? " oculta" : "");
+    b.innerHTML = "<i></i><span></span>"; b.lastChild.textContent = e.t;
+    b.setAttribute("aria-label", e.t + ". " + e.x);
+    b.addEventListener("click", (ev) => { ev.stopPropagation(); abrirFicha(e, b); });
+    marcas.appendChild(b);
+    lista.push({ el: b, d: dir(e.y, e.p), tipo: "eti", cat: e.c, w: e.t.length * 7.3 + 18 });
+  }
+}
+function colocarMarcas(b) {
+  const cosCerca = Math.cos(Math.min(27, Math.atan(Math.max(b.tx, b.ty)) / RAD * 0.62) * RAD);
+  const cerca = [];
+  for (const m of lista) {
+    const d = m.d, z = d[0] * b.f[0] + d[1] * b.f[1] + d[2] * b.f[2];
+    let ver = z > 0.12 && (m.tipo === "ir" || (est.etiquetas && est.cats[m.cat]));
+    let x = 0, y = 0;
+    if (ver) {
+      x = (d[0] * b.r[0] + d[1] * b.r[1] + d[2] * b.r[2]) / z / b.tx;
+      y = (d[0] * b.u[0] + d[1] * b.u[1] + d[2] * b.u[2]) / z / b.ty;
+      if (Math.abs(x) > 1.08 || Math.abs(y) > 1.12) ver = false;
+    }
+    if (!ver) { if (m.vis !== false) { m.el.style.display = "none"; m.vis = false; m.el.classList.remove("cerca"); m.conTitulo = false; } continue; }
+    if (m.vis !== true) { m.el.style.display = ""; m.vis = true; }
+    const px = (x * 0.5 + 0.5) * ancho, py = (0.5 - y * 0.5) * alto;
+    m.el.style.transform = "translate(" + px.toFixed(1) + "px," + py.toFixed(1) + "px)" + (m.tipo === "ir" ? " scale(" + m.esc.toFixed(2) + ")" : "");
+    if (m.tipo === "eti") {
+      const izq = px > ancho - 200; m.el.classList.toggle("izq", izq);
+      if (z > cosCerca) { m.z = z; m.caja = izq ? [px - 14 - m.w, px - 8, py - 13, py + 13] : [px + 8, px + 14 + m.w, py - 13, py + 13]; cerca.push(m); }
+      else if (m.conTitulo) { m.el.classList.remove("cerca"); m.conTitulo = false; }
+    }
+  }
+  // los títulos más centrados ganan; el que se encima con otro ya puesto se queda en punto
+  cerca.sort((a, c) => c.z - a.z);
+  const puestas = [];
+  for (const m of cerca) {
+    const k = m.caja, choca = puestas.some((q) => k[0] < q[1] && k[1] > q[0] && k[2] < q[3] && k[3] > q[2]);
+    if (!choca) puestas.push(k);
+    if (m.conTitulo !== !choca) { m.el.classList.toggle("cerca", !choca); m.conTitulo = !choca; }
+  }
+}
+
+// ---------- ficha de una etiqueta ----------
+let fichaDe = null;
+function abrirFicha(e, boton) {
+  if (fichaDe) fichaDe.classList.remove("activa");
+  fichaDe = boton; boton.classList.add("activa");
+  const h = $("f-tit"); h.textContent = ""; h.className = "c-" + e.c;
+  h.appendChild(document.createElement("i")); h.appendChild(document.createTextNode(e.t));
+  if (e.n) { const em = document.createElement("em"); em.textContent = "Nuevo"; h.appendChild(em); }
+  $("f-txt").textContent = e.x;
+  $("f-nota").textContent = e.o ? "Desde este punto no se ve: lo tapa " + e.por + "." : "";
+  $("f-nota").hidden = !e.o;
+  $("ficha").hidden = false;
+}
+function cerrarFicha() { if (fichaDe) fichaDe.classList.remove("activa"); fichaDe = null; $("ficha").hidden = true; }
+$("ficha").querySelector(".cerrar").addEventListener("click", cerrarFicha);
+
+// ---------- cabecera, filtros, plano ----------
+function pintarCabecera() {
+  const p = P[est.i], a = DATOS.ambientes[p.amb];
+  $("lugar").textContent = p.nombre;
+  $("ambiente").textContent = a[0] === p.nombre ? a[1] : a[0] + " · " + a[1];
+  $("cuenta").textContent = (est.i + 1) + " de " + P.length;
+  document.title = p.nombre + " · Recorrido 360 remodelación 5";
+}
+function pintarFiltros() {
+  const caja = $("filtros"); caja.textContent = ""; caja.hidden = !est.etiquetas;
+  const p = P[est.i];
+  for (const [c, nombre] of CATS) {
+    const n = p.etiquetas.filter((e) => e.c === c).length;
+    if (!n) continue;
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "c-" + c; b.setAttribute("aria-pressed", String(est.cats[c]));
+    b.innerHTML = "<i></i><span></span><b></b>"; b.children[1].textContent = nombre; b.children[2].textContent = n;
+    b.addEventListener("click", () => { est.cats[c] = !est.cats[c]; guardar(); pintarFiltros(); cerrarFicha(); sucio = true; });
+    caja.appendChild(b);
+  }
+  $("b-etiquetas").setAttribute("aria-pressed", String(est.etiquetas));
+  $("b-plano").setAttribute("aria-pressed", String(est.plano));
+  $("plano").hidden = !est.plano;
+  $("plano").classList.toggle("con-filtros", !caja.hidden && caja.children.length > 0);
+}
+const SVG = "http://www.w3.org/2000/svg";
+let cono = null, puntosPlano = [];
+function crearPlano() {
+  const pl = DATOS.plano, s = document.createElementNS(SVG, "svg");
+  s.setAttribute("viewBox", "-0.15 -0.15 " + (pl.ancho + 0.3) + " " + (pl.fondo + 0.3));
+  s.setAttribute("role", "img"); s.setAttribute("aria-label", "Plano con los " + P.length + " puntos del recorrido");
+  const rect = (r, cls) => { const e = document.createElementNS(SVG, "rect"); e.setAttribute("x", r[0]); e.setAttribute("y", r[2]); e.setAttribute("width", (r[1] - r[0]).toFixed(3)); e.setAttribute("height", (r[3] - r[2]).toFixed(3)); e.setAttribute("class", cls); s.appendChild(e); };
+  for (const r of pl.pisos) rect(r, "piso");
+  for (const r of pl.muebles) rect(r, "mueble");
+  for (const r of pl.antepechos) rect(r, "antepecho");
+  for (const r of pl.muros) rect(r, "muro");
+  cono = document.createElementNS(SVG, "path"); cono.setAttribute("class", "cono"); s.appendChild(cono);
+  P.forEach((p, j) => {
+    const g = document.createElementNS(SVG, "g");
+    const z = document.createElementNS(SVG, "circle"); z.setAttribute("cx", p.x); z.setAttribute("cy", p.y); z.setAttribute("r", 0.34); z.setAttribute("class", "zona");
+    const c = document.createElementNS(SVG, "circle"); c.setAttribute("cx", p.x); c.setAttribute("cy", p.y); c.setAttribute("r", 0.13); c.setAttribute("class", "pto");
+    const t = document.createElementNS(SVG, "title"); t.textContent = p.nombre;
+    g.appendChild(t); g.appendChild(z); g.appendChild(c);
+    g.setAttribute("tabindex", "0"); g.setAttribute("role", "button"); g.setAttribute("aria-label", "Ir a " + p.nombre);
+    g.addEventListener("click", () => mostrar(j));
+    g.addEventListener("keydown", (ev) => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); mostrar(j); } });
+    s.appendChild(g); puntosPlano.push(c);
+  });
+  const nt = document.createElementNS(SVG, "text"); nt.setAttribute("x", pl.ancho - 0.62); nt.setAttribute("y", 0.75); nt.setAttribute("class", "norte"); nt.textContent = "N ↑"; s.appendChild(nt);
+  $("plano").appendChild(s);
+}
+function pintarPlano() { puntosPlano.forEach((c, j) => c.classList.toggle("aqui", j === est.i)); }
+function girarCono() {
+  if (!cono) return;
+  const p = P[est.i], mitad = Math.atan(base().tx) / RAD, R = 1.15;
+  const a0 = (est.yaw - mitad) * RAD, a1 = (est.yaw + mitad) * RAD;
+  const x0 = p.x + R * Math.sin(a0), y0 = p.y - R * Math.cos(a0), x1 = p.x + R * Math.sin(a1), y1 = p.y - R * Math.cos(a1);
+  cono.setAttribute("d", "M" + p.x + " " + p.y + "L" + x0.toFixed(3) + " " + y0.toFixed(3) + "A" + R + " " + R + " 0 " + (mitad * 2 > 180 ? 1 : 0) + " 1 " + x1.toFixed(3) + " " + y1.toFixed(3) + "Z");
+}
+
+// ---------- interacción ----------
+const punteros = new Map();
+let vYaw = 0, vPitch = 0, pellizco = 0, movido = false, tUlt = 0;
+function limitar() { est.pitch = Math.max(-88, Math.min(88, est.pitch)); est.yaw = ((est.yaw % 360) + 360) % 360; est.fov = Math.max(32, Math.min(100, est.fov)); }
+function gradosPorPx() { const b = base(); return 2 * Math.atan(b.tx) / RAD / ancho; }
+lienzo.addEventListener("pointerdown", (e) => {
+  lienzo.setPointerCapture(e.pointerId); punteros.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  vYaw = vPitch = 0; movido = false; lienzo.classList.add("arrastrando");
+  if (punteros.size === 2) { const [a, b] = [...punteros.values()]; pellizco = Math.hypot(a.x - b.x, a.y - b.y); }
+});
+lienzo.addEventListener("pointermove", (e) => {
+  const p = punteros.get(e.pointerId); if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+  if (punteros.size === 1) {
+    const k = gradosPorPx();
+    est.yaw -= dx * k; est.pitch += dy * k; limitar();
+    const ahora = performance.now(), dt = Math.max(1, ahora - tUlt); tUlt = ahora;
+    vYaw = -dx * k / dt; vPitch = dy * k / dt;
+    if (Math.abs(dx) + Math.abs(dy) > 2) { movido = true; quitarPista(); }
+  } else if (punteros.size === 2) {
+    const [a, b] = [...punteros.values()], d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pellizco > 0 && d > 0) { est.fov *= pellizco / d; limitar(); }
+    pellizco = d; movido = true;
+  }
+  sucio = true;
+});
+function soltar(e) {
+  punteros.delete(e.pointerId); pellizco = 0;
+  if (!punteros.size) { lienzo.classList.remove("arrastrando"); if (performance.now() - tUlt > 80) vYaw = vPitch = 0; if (!movido) cerrarFicha(); sucio = true; }
+}
+lienzo.addEventListener("pointerup", soltar); lienzo.addEventListener("pointercancel", soltar);
+lienzo.addEventListener("wheel", (e) => { e.preventDefault(); est.fov *= Math.exp(e.deltaY * 0.0012); limitar(); sucio = true; }, { passive: false });
+window.addEventListener("keydown", (e) => {
+  if (e.target instanceof HTMLButtonElement && (e.key === "Enter" || e.key === " ")) return;
+  const paso = est.fov * 0.12; let ok = true;
+  if (e.key === "ArrowLeft") est.yaw -= paso; else if (e.key === "ArrowRight") est.yaw += paso;
+  else if (e.key === "ArrowUp") est.pitch += paso; else if (e.key === "ArrowDown") est.pitch -= paso;
+  else if (e.key === "+" || e.key === "=") est.fov *= 0.9; else if (e.key === "-") est.fov *= 1.1;
+  else if (e.key === "PageDown") ir(1); else if (e.key === "PageUp") ir(-1);
+  else if (e.key === "Escape") cerrarFicha(); else ok = false;
+  if (ok) { e.preventDefault(); limitar(); sucio = true; quitarPista(); }
+});
+function quitarPista() { $("pista").classList.add("fuera"); }
+function ir(delta) { mostrar((est.i + delta + P.length) % P.length); }
+$("b-ant").addEventListener("click", () => ir(-1));
+$("b-sig").addEventListener("click", () => ir(1));
+function ponerTono(t) {
+  if (est.tono === t) return;
+  est.tono = t; guardar();
+  $("t-calida").setAttribute("aria-pressed", String(t === "calida")); $("t-neutra").setAttribute("aria-pressed", String(t === "neutra"));
+  mostrar(est.i, { conservarVista: true });
+}
+$("t-calida").addEventListener("click", () => ponerTono("calida"));
+$("t-neutra").addEventListener("click", () => ponerTono("neutra"));
+$("b-etiquetas").addEventListener("click", () => { est.etiquetas = !est.etiquetas; guardar(); pintarFiltros(); cerrarFicha(); sucio = true; });
+$("b-plano").addEventListener("click", () => { est.plano = !est.plano; guardar(); pintarFiltros(); sucio = true; });
+$("b-pantalla").addEventListener("click", () => {
+  try { const d = document; if (d.fullscreenElement) d.exitFullscreen(); else { const r = d.documentElement.requestFullscreen(); if (r && r.catch) r.catch(() => {}); } } catch (e) {}
+});
+window.addEventListener("resize", ajustar);
+window.addEventListener("hashchange", () => { const j = P.findIndex((p) => "#" + p.h === location.hash); if (j >= 0 && j !== est.i) mostrar(j); });
+
+// ---------- bucle ----------
+let tAnt = performance.now();
+function cuadro(t) {
+  const dt = Math.min(50, t - tAnt); tAnt = t;
+  if (!punteros.size && (Math.abs(vYaw) > 0.002 || Math.abs(vPitch) > 0.002)) {
+    est.yaw += vYaw * dt; est.pitch += vPitch * dt; limitar();
+    const k = Math.pow(0.994, dt); vYaw *= k; vPitch *= k; sucio = true;
+  }
+  if (mezcla < 1) { mezcla = Math.min(1, (t - tMezcla) / 380); sucio = true; }
+  if (sucio) { sucio = false; dibujar(); }
+  requestAnimationFrame(cuadro);
+}
+
+// ---------- arranque ----------
+if (!gl) {
+  avisar("Este navegador no tiene WebGL activo, y el recorrido lo necesita. Ábrelo en Chrome, Edge o Firefox actualizados.");
+} else {
+  iniciarGL(); crearPlano(); ajustar();
+  $("t-calida").setAttribute("aria-pressed", String(est.tono === "calida")); $("t-neutra").setAttribute("aria-pressed", String(est.tono === "neutra"));
+  let i0 = P.findIndex((p) => "#" + p.h === location.hash); if (i0 < 0) i0 = 0;
+  est.i = i0; est.yaw = P[i0].ini; est.pitch = P[i0].inip;
+  pintarCabecera(); pintarPlano(); pintarFiltros();
+  mostrar(i0);
+  requestAnimationFrame(cuadro);
+}
+</script>
+</body>
+</html>
